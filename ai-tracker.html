@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 学习打卡</title>
+<style>
+  :root {
+    --green: #58CC02;
+    --green-dark: #46A302;
+    --green-light: #8FE04C;
+    --bg: #FFFFFF;
+    --card: #F7F7F7;
+    --text: #4B4B4B;
+    --text-light: #AFAFAF;
+    --text-dark: #3C3C3C;
+    --red: #FF4B4B;
+    --gold: #FFC800;
+    --shadow: 0 2px 12px rgba(0,0,0,0.08);
+    --radius: 20px;
+    --radius-sm: 12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: -apple-system, "SF Pro Rounded", "SF Pro Display", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    width: 100%;
+    max-width: 480px;
+    padding: 20px 20px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+  }
+  .header-left { display:flex; align-items:center; gap:10px; }
+  .mascot { font-size:40px; animation: bounce 2s infinite; }
+  @keyframes bounce {
+    0%,100% { transform:translateY(0); }
+    30% { transform:translateY(-8px); }
+    50% { transform:translateY(0); }
+  }
+  .app-title { font-size:22px; font-weight:700; color:var(--text-dark); letter-spacing:-0.3px; }
+  .streak-badge {
+    display:flex; align-items:center; gap:6px;
+    background: var(--card); padding:8px 16px; border-radius: 24px;
+    font-weight:700; font-size:16px;
+    transition: all 0.3s;
+  }
+  .streak-badge.lit { background:#FFF3E0; }
+  .streak-badge.lit .streak-flame { animation: flicker 0.8s infinite alternate; }
+  @keyframes flicker { 0% { transform:scale(1); } 100% { transform:scale(1.15); } }
+  .streak-flame { font-size:22px; filter:grayscale(0); transition:filter 0.3s; }
+  .streak-badge:not(.lit) .streak-flame { filter:grayscale(1); opacity:0.5; }
+  .streak-num { color:var(--text-dark); }
+
+  /* Stats Cards */
+  .stats-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .stat-card {
+    background: var(--card); border-radius: var(--radius);
+    padding:16px 20px; display:flex; flex-direction:column; gap:4px;
+  }
+  .stat-card.full { grid-column:1/-1; flex-direction:row; align-items:center; justify-content:space-between; }
+  .stat-icon { font-size:24px; }
+  .stat-label { font-size:13px; color:var(--text-light); font-weight:500; }
+  .stat-value { font-size:24px; font-weight:700; color:var(--text-dark); }
+  .stat-unit { font-size:13px; color:var(--text-light); font-weight:400; }
+
+  /* Goal Progress */
+  .goal-section { background:var(--card); border-radius:var(--radius); padding:16px 20px; }
+  .goal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .goal-title { font-size:14px; font-weight:600; color:var(--text-dark); }
+  .goal-text { font-size:13px; color:var(--text-light); }
+  .goal-bar-outer {
+    height:12px; background:#E5E5E5; border-radius:6px; overflow:hidden;
+    position:relative;
+  }
+  .goal-bar-inner {
+    height:100%; background:var(--green); border-radius:6px;
+    transition: width 0.5s ease;
+    position:relative;
+  }
+  .goal-bar-inner.done { background: #FFC800; }
+  .goal-bar-inner::after {
+    content:''; position:absolute; right:0; top:-2px;
+    width:16px; height:16px; border-radius:50%; background:var(--green);
+    display:none;
+  }
+  .goal-bar-inner.done::after { display:block; background:var(--gold); }
+
+  /* Timer */
+  .timer-section {
+    display:flex; flex-direction:column; align-items:center; gap:16px;
+    padding: 10px 0;
+  }
+  .timer-ring-wrap { position:relative; width:220px; height:220px; }
+  .timer-ring {
+    transform:rotate(-90deg);
+    width:100%; height:100%;
+  }
+  .timer-ring-bg {
+    fill:none; stroke:#E5E5E5; stroke-width:10;
+  }
+  .timer-ring-fg {
+    fill:none; stroke:var(--green); stroke-width:10; stroke-linecap:round;
+    stroke-dasharray:628.3;
+    stroke-dashoffset:628.3;
+    transition: stroke-dashoffset 1s linear, stroke 0.3s;
+  }
+  .timer-ring-fg.running { stroke:var(--green); }
+  .timer-ring-fg.paused { stroke:var(--gold); }
+  .timer-time {
+    position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+    font-size:42px; font-weight:700; color:var(--text-dark);
+    font-variant-numeric:tabular-nums; letter-spacing:2px;
+  }
+  .timer-label {
+    position:absolute; top:65%; left:50%; transform:translate(-50%,0);
+    font-size:12px; color:var(--text-light); font-weight:500;
+  }
+  .timer-btns { display:flex; gap:12px; }
+  .btn {
+    border:none; padding:12px 28px; border-radius:16px;
+    font-size:16px; font-weight:700; cursor:pointer;
+    transition: all 0.15s; font-family:inherit;
+    letter-spacing:0.5px;
+  }
+  .btn:active { transform:scale(0.96); }
+  .btn-start {
+    background:var(--green); color:#fff;
+    box-shadow: 0 4px 0 var(--green-dark);
+    padding:16px 48px; font-size:18px; border-radius:20px;
+  }
+  .btn-start:hover { background:#4FB502; }
+  .btn-start:active { box-shadow:0 1px 0 var(--green-dark); transform:translateY(3px); }
+  .btn-pause { background:#FFF; color:var(--gold); border:2.5px solid var(--gold); }
+  .btn-stop { background:#FFF; color:var(--red); border:2.5px solid var(--red); }
+  .btn-resume { background:var(--gold); color:#fff; box-shadow:0 3px 0 #E5A800; }
+  .btn-small {
+    background:var(--card); color:var(--text-dark); padding:8px 16px;
+    font-size:13px; border-radius:12px;
+  }
+
+  /* Calendar */
+  .calendar-section { background:var(--card); border-radius:var(--radius); padding:20px; }
+  .calendar-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+  .calendar-title { font-size:16px; font-weight:700; color:var(--text-dark); }
+  .calendar-legend { display:flex; align-items:center; gap:4px; font-size:11px; color:var(--text-light); }
+  .legend-cell {
+    width:12px; height:12px; border-radius:3px;
+  }
+  .calendar-grid { display:flex; gap:3px; }
+  .calendar-weekdays {
+    display:flex; flex-direction:column; gap:3px;
+    margin-right:4px; padding-top:2px;
+  }
+  .weekday-label {
+    width:14px; height:14px; display:flex; align-items:center; justify-content:center;
+    font-size:9px; color:var(--text-light); font-weight:500;
+  }
+  .weekday-label:nth-child(even) { visibility:hidden; }
+  .week-col { display:flex; flex-direction:column; gap:3px; }
+  .day-cell {
+    width:14px; height:14px; border-radius:3px;
+    background:#EBEDF0; cursor:pointer;
+    transition: transform 0.15s;
+    position:relative;
+  }
+  .day-cell:hover { transform:scale(1.4); z-index:2; }
+  .day-cell.level-0 { background:#EBEDF0; }
+  .day-cell.level-1 { background:#C2F0C2; }
+  .day-cell.level-2 { background:#8CE08C; }
+  .day-cell.level-3 { background:#58CC02; }
+  .day-cell.level-4 { background:#2E7D32; }
+  .day-cell.today { box-shadow:0 0 0 2px var(--text-dark); border-radius:4px; }
+  .day-tooltip {
+    display:none; position:absolute; bottom:120%; left:50%; transform:translateX(-50%);
+    background:#3C3C3C; color:#fff; font-size:11px; padding:4px 8px; border-radius:6px;
+    white-space:nowrap; z-index:10; pointer-events:none;
+  }
+  .day-cell:hover .day-tooltip { display:block; }
+
+  /* Sessions */
+  .sessions-section { background:var(--card); border-radius:var(--radius); padding:20px; }
+  .sessions-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+  .sessions-title { font-size:16px; font-weight:700; color:var(--text-dark); }
+  .session-item {
+    display:flex; align-items:center; gap:12px; padding:10px 0;
+    border-bottom:1px solid #EEEEEE;
+  }
+  .session-item:last-child { border-bottom:none; }
+  .session-icon {
+    width:40px; height:40px; border-radius:12px;
+    background:var(--green); display:flex; align-items:center; justify-content:center;
+    font-size:20px; flex-shrink:0;
+  }
+  .session-info { flex:1; min-width:0; }
+  .session-topic { font-weight:600; font-size:14px; color:var(--text-dark); }
+  .session-topic.empty { color:var(--text-light); font-style:italic; }
+  .session-meta { font-size:12px; color:var(--text-light); margin-top:2px; }
+  .session-xp { font-weight:700; color:var(--green); font-size:14px; white-space:nowrap; }
+
+  .empty-state {
+    text-align:center; padding:30px 0; color:var(--text-light);
+  }
+  .empty-state .empty-icon { font-size:40px; margin-bottom:8px; }
+  .empty-state p { font-size:14px; }
+
+  /* Modal */
+  .modal-overlay {
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    background:rgba(0,0,0,0.4); display:flex; align-items:center; justify-content:center;
+    z-index:100; backdrop-filter:blur(2px);
+    animation: fadeIn 0.2s;
+  }
+  @keyframes fadeIn { from { opacity:0; } }
+  .modal {
+    background:#fff; border-radius:24px; padding:32px 28px 24px;
+    width:90%; max-width:380px; text-align:center;
+    animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  }
+  @keyframes popIn { from { transform:scale(0.8); opacity:0; } }
+  .modal-icon { font-size:56px; margin-bottom:12px; }
+  .modal-title { font-size:22px; font-weight:700; color:var(--text-dark); margin-bottom:4px; }
+  .modal-subtitle { font-size:14px; color:var(--text-light); margin-bottom:16px; }
+  .modal-xp {
+    display:inline-flex; align-items:center; gap:6px;
+    background:#F0FFF0; padding:6px 16px; border-radius:20px;
+    color:var(--green); font-weight:700; font-size:18px; margin-bottom:16px;
+  }
+  .modal-input {
+    width:100%; padding:12px 16px; border-radius:12px; border:2px solid #E5E5E5;
+    font-size:15px; font-family:inherit; outline:none;
+    transition:border-color 0.2s; margin-bottom:16px;
+  }
+  .modal-input:focus { border-color:var(--green); }
+  .modal-btns { display:flex; gap:10px; }
+  .modal-btns .btn { flex:1; }
+  .btn-save { background:var(--green); color:#fff; }
+  .btn-skip { background:var(--card); color:var(--text); }
+
+  /* Celebration */
+  .confetti-container {
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    pointer-events:none; z-index:200;
+  }
+  .confetti-piece {
+    position:absolute; width:10px; height:10px;
+    animation: confettiFall 1.5s ease-out forwards;
+  }
+  @keyframes confettiFall {
+    0% { transform:translateY(-100px) rotate(0deg); opacity:1; }
+    100% { transform:translateY(105vh) rotate(720deg); opacity:0; }
+  }
+
+  .hidden { display:none !important; }
+
+  /* Adjust goal */
+  .goal-adjust { display:flex; align-items:center; gap:8px; }
+  .goal-btn {
+    width:28px; height:28px; border-radius:50%; border:2px solid #E5E5E5;
+    background:#fff; font-size:16px; cursor:pointer; display:flex;
+    align-items:center; justify-content:center; color:var(--text);
+    transition:all 0.15s;
+  }
+  .goal-btn:hover { border-color:var(--green); color:var(--green); }
+  .goal-val { font-weight:700; font-size:14px; color:var(--text-dark); width:36px; text-align:center; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <span class="mascot">🦉</span>
+      <span class="app-title">AI 学习打卡</span>
+    </div>
+    <div class="streak-badge" id="streakBadge">
+      <span class="streak-flame">🔥</span>
+      <span class="streak-num" id="streakNum">0</span>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-row" id="statsRow"></div>
+
+  <!-- Goal Progress -->
+  <div class="goal-section">
+    <div class="goal-header">
+      <span class="goal-title">🎯 今日目标</span>
+      <div class="goal-adjust">
+        <button class="goal-btn" onclick="adjustGoal(-5)">−</button>
+        <span class="goal-val" id="goalDisplay">30</span>
+        <button class="goal-btn" onclick="adjustGoal(5)">+</button>
+        <span style="font-size:11px;color:var(--text-light)">分钟</span>
+      </div>
+    </div>
+    <div class="goal-bar-outer">
+      <div class="goal-bar-inner" id="goalBar" style="width:0%"></div>
+    </div>
+    <div style="text-align:right;margin-top:4px;font-size:12px;color:var(--text-light)">
+      <span id="goalText">0 / 30 分钟</span>
+    </div>
+  </div>
+
+  <!-- Timer -->
+  <div class="timer-section">
+    <div class="timer-ring-wrap">
+      <svg class="timer-ring" viewBox="0 0 220 220">
+        <circle class="timer-ring-bg" cx="110" cy="110" r="100"/>
+        <circle class="timer-ring-fg" id="timerRing" cx="110" cy="110" r="100"/>
+      </svg>
+      <div class="timer-time" id="timerDisplay">00:00</div>
+      <div class="timer-label" id="timerLabel">准备学习</div>
+    </div>
+    <div class="timer-btns" id="timerBtns">
+      <button class="btn btn-start" id="btnStart" onclick="startTimer()">开始学习</button>
+      <button class="btn btn-pause hidden" id="btnPause" onclick="pauseTimer()">暂停</button>
+      <button class="btn btn-resume hidden" id="btnResume" onclick="resumeTimer()">继续</button>
+      <button class="btn btn-stop hidden" id="btnStop" onclick="stopTimer()">结束</button>
+    </div>
+  </div>
+
+  <!-- Calendar -->
+  <div class="calendar-section">
+    <div class="calendar-header">
+      <span class="calendar-title">📅 学习记录</span>
+      <div class="calendar-legend">
+        <span>少</span>
+        <div class="legend-cell" style="background:#EBEDF0"></div>
+        <div class="legend-cell" style="background:#C2F0C2"></div>
+        <div class="legend-cell" style="background:#8CE08C"></div>
+        <div class="legend-cell" style="background:#58CC02"></div>
+        <div class="legend-cell" style="background:#2E7D32"></div>
+        <span>多</span>
+      </div>
+    </div>
+    <div id="calendar"></div>
+  </div>
+
+  <!-- Recent Sessions -->
+  <div class="sessions-section">
+    <div class="sessions-header">
+      <span class="sessions-title">📋 最近记录</span>
+      <button class="btn btn-small" onclick="clearAllData()">清空</button>
+    </div>
+    <div id="sessionsList"></div>
+  </div>
+</div>
+
+<!-- Session Complete Modal -->
+<div class="modal-overlay hidden" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-icon">🎉</div>
+    <div class="modal-title">太棒了！</div>
+    <div class="modal-subtitle" id="modalDuration">本次学习 0 分钟</div>
+    <div class="modal-xp">⚡ +<span id="modalXP">0</span> XP</div>
+    <input class="modal-input" id="modalTopic" placeholder="学了什么？（选填）" maxlength="30">
+    <div class="modal-btns">
+      <button class="btn btn-skip" onclick="saveSession(true)">跳过</button>
+      <button class="btn btn-save" onclick="saveSession(false)">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Confetti -->
+<div class="confetti-container hidden" id="confetti"></div>
+
+<script>
+// ─── Data ────────────────────────────────────────
+const STORAGE_KEY = 'ai_tracker_data';
+const RING_CIRCUMFERENCE = 2 * Math.PI * 100; // ~628.3
+
+let data = loadData();
+let timerInterval = null;
+let timerSeconds = 0;
+let timerState = 'idle'; // idle | running | paused
+let pendingSession = null;
+
+function getDefaultData() {
+  return {
+    sessions: [],
+    streak: { current: 0, longest: 0, lastStudyDate: null },
+    dailyGoalMin: 30
+  };
+}
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch(e) {}
+  return getDefaultData();
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+// ─── Stats Helpers ───────────────────────────────
+function getTodayStr() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getTodayMinutes() {
+  const today = getTodayStr();
+  return data.sessions
+    .filter(s => s.date === today)
+    .reduce((sum, s) => sum + s.durationMin, 0);
+}
+
+function getWeekMinutes() {
+  const now = new Date();
+  const dayOfWeek = now.getDay();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((dayOfWeek + 6) % 7));
+  monday.setHours(0,0,0,0);
+
+  return data.sessions.filter(s => {
+    const d = new Date(s.date);
+    return d >= monday;
+  }).reduce((sum, s) => sum + s.durationMin, 0);
+}
+
+function getTotalXP() {
+  return data.sessions.reduce((sum, s) => sum + (s.xp || 0), 0);
+}
+
+function calcStreak() {
+  const today = getTodayStr();
+  const sessionsByDate = new Map();
+  data.sessions.forEach(s => {
+    sessionsByDate.set(s.date, (sessionsByDate.get(s.date) || 0) + s.durationMin);
+  });
+
+  // Check if today meets goal
+  const todayMin = sessionsByDate.get(today) || 0;
+  const todayDone = todayMin >= data.dailyGoalMin;
+
+  let streak = 0;
+  let checkDate = new Date(today);
+
+  // If today not done, start checking from yesterday
+  if (!todayDone) {
+    checkDate.setDate(checkDate.getDate() - 1);
+  }
+
+  while (true) {
+    const dateStr = checkDate.toISOString().split('T')[0];
+    const min = sessionsByDate.get(dateStr) || 0;
+    if (min >= data.dailyGoalMin) {
+      streak++;
+      checkDate.setDate(checkDate.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+
+  if (todayDone) {
+    data.streak.current = streak;
+    data.streak.lastStudyDate = today;
+    if (streak > data.streak.longest) {
+      data.streak.longest = streak;
+    }
+  } else if (data.streak.lastStudyDate !== today) {
+    // Streak broken only if we haven't already calculated for today
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    if (data.streak.lastStudyDate !== yesterdayStr && data.streak.lastStudyDate !== today) {
+      data.streak.current = 0;
+    }
+  }
+
+  saveData();
+  return { current: data.streak.current, longest: data.streak.longest, todayDone };
+}
+
+// ─── Timer ───────────────────────────────────────
+function startTimer() {
+  timerState = 'running';
+  timerSeconds = 0;
+  updateTimerUI();
+  document.getElementById('btnStart').classList.add('hidden');
+  document.getElementById('btnPause').classList.remove('hidden');
+  document.getElementById('btnResume').classList.add('hidden');
+  document.getElementById('btnStop').classList.remove('hidden');
+  document.getElementById('timerLabel').textContent = '学习中...';
+
+  timerInterval = setInterval(() => {
+    timerSeconds++;
+    updateTimerUI();
+  }, 1000);
+}
+
+function pauseTimer() {
+  timerState = 'paused';
+  clearInterval(timerInterval);
+  document.getElementById('btnPause').classList.add('hidden');
+  document.getElementById('btnResume').classList.remove('hidden');
+  document.getElementById('timerLabel').textContent = '已暂停';
+  updateTimerUI();
+}
+
+function resumeTimer() {
+  timerState = 'running';
+  document.getElementById('btnPause').classList.remove('hidden');
+  document.getElementById('btnResume').classList.add('hidden');
+  document.getElementById('timerLabel').textContent = '学习中...';
+  updateTimerUI();
+  timerInterval = setInterval(() => {
+    timerSeconds++;
+    updateTimerUI();
+  }, 1000);
+}
+
+function stopTimer() {
+  timerState = 'idle';
+  clearInterval(timerInterval);
+  const durationMin = Math.round(timerSeconds / 60);
+  const xp = Math.min(durationMin * 2, 100);
+
+  pendingSession = { durationMin, xp };
+
+  // Show modal
+  document.getElementById('modalDuration').textContent = `本次学习 ${durationMin} 分钟`;
+  document.getElementById('modalXP').textContent = xp;
+  document.getElementById('modalTopic').value = '';
+  document.getElementById('modalOverlay').classList.remove('hidden');
+
+  // Reset timer UI
+  timerSeconds = 0;
+  document.getElementById('btnStart').classList.remove('hidden');
+  document.getElementById('btnPause').classList.add('hidden');
+  document.getElementById('btnResume').classList.add('hidden');
+  document.getElementById('btnStop').classList.add('hidden');
+  document.getElementById('timerLabel').textContent = '准备学习';
+  updateTimerUI();
+}
+
+function saveSession(skip) {
+  const topic = skip ? '' : document.getElementById('modalTopic').value.trim();
+  const session = {
+    id: Date.now(),
+    date: getTodayStr(),
+    durationMin: pendingSession.durationMin,
+    xp: pendingSession.xp,
+    topic: topic || '自由学习'
+  };
+
+  data.sessions.unshift(session);
+  pendingSession = null;
+  saveData();
+
+  document.getElementById('modalOverlay').classList.add('hidden');
+
+  // Check if goal reached
+  const todayMin = getTodayMinutes();
+  if (todayMin >= data.dailyGoalMin && data.sessions.filter(s => s.date === getTodayStr()).length <= 1) {
+    showCelebration();
+  }
+
+  renderAll();
+}
+
+function updateTimerUI() {
+  const mins = Math.floor(timerSeconds / 60);
+  const secs = timerSeconds % 60;
+  document.getElementById('timerDisplay').textContent =
+    String(mins).padStart(2,'0') + ':' + String(secs).padStart(2,'0');
+
+  const ring = document.getElementById('timerRing');
+  // Max display: 60 min
+  const pct = Math.min(timerSeconds / 3600, 1);
+  const offset = RING_CIRCUMFERENCE * (1 - pct);
+  ring.style.strokeDashoffset = offset;
+  ring.className = 'timer-ring-fg ' + timerState;
+}
+
+// ─── Calendar ────────────────────────────────────
+function renderCalendar() {
+  const container = document.getElementById('calendar');
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  // Build minute map
+  const minMap = new Map();
+  data.sessions.forEach(s => {
+    minMap.set(s.date, (minMap.get(s.date) || 0) + s.durationMin);
+  });
+
+  // 12 weeks back
+  const totalDays = 84;
+  const startDate = new Date(today);
+  startDate.setDate(startDate.getDate() - totalDays + 1);
+
+  // Adjust start to Sunday (for clean week display)
+  // Actually Duolingo starts on Monday. Let me adjust so we start on Sunday of the week
+  const startDayOfWeek = startDate.getDay();
+  // We want 12 full weeks + partial current week. Let me compute from today going back.
+  // Show last 84 days. Let's align to weeks starting Monday.
+  const dayOfWeek = today.getDay(); // 0=Sun, 1=Mon...
+  const daysFromMonday = (dayOfWeek + 6) % 7;
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - daysFromMonday);
+
+  // 12 weeks back from this Monday
+  const gridStart = new Date(monday);
+  gridStart.setDate(gridStart.getDate() - 11 * 7);
+
+  const weeks = [];
+  const weekLabels = ['一','二','三','四','五','六','日'];
+
+  let d = new Date(gridStart);
+  for (let w = 0; w < 12; w++) {
+    const week = [];
+    for (let dow = 0; dow < 7; dow++) {
+      const dateStr = d.toISOString().split('T')[0];
+      const min = minMap.get(dateStr) || 0;
+      let level = 0;
+      if (min > 0 && min < 15) level = 1;
+      else if (min >= 15 && min < 30) level = 2;
+      else if (min >= 30 && min < 60) level = 3;
+      else if (min >= 60) level = 4;
+
+      const isToday = dateStr === getTodayStr();
+      week.push({ dateStr, min, level, isToday });
+      d.setDate(d.getDate() + 1);
+    }
+    weeks.push(week);
+  }
+
+  let html = '<div class="calendar-grid">';
+
+  // Weekday labels
+  html += '<div class="calendar-weekdays">';
+  for (let i = 0; i < 7; i++) {
+    html += `<span class="weekday-label">${weekLabels[i]}</span>`;
+  }
+  html += '</div>';
+
+  // Week columns
+  for (const week of weeks) {
+    html += '<div class="week-col">';
+    for (const day of week) {
+      const cls = ['day-cell', `level-${day.level}`, day.isToday ? 'today' : ''].join(' ');
+      const tooltip = day.min > 0
+        ? `${day.dateStr} · ${day.min} 分钟`
+        : day.dateStr;
+      html += `<div class="${cls}">`
+        + `<span class="day-tooltip">${tooltip}</span>`
+        + `</div>`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+  container.innerHTML = html;
+}
+
+// ─── Stats Row ───────────────────────────────────
+function renderStats() {
+  const todayMin = getTodayMinutes();
+  const weekMin = getWeekMinutes();
+  const streak = calcStreak();
+  const totalXP = getTotalXP();
+
+  document.getElementById('statsRow').innerHTML = `
+    <div class="stat-card">
+      <div class="stat-icon">📖</div>
+      <div class="stat-label">今日</div>
+      <div class="stat-value">${todayMin}<span class="stat-unit"> 分钟</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">📊</div>
+      <div class="stat-label">本周</div>
+      <div class="stat-value">${weekMin}<span class="stat-unit"> 分钟</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">🏆</div>
+      <div class="stat-label">最长连续</div>
+      <div class="stat-value">${streak.longest}<span class="stat-unit"> 天</span></div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon">⚡</div>
+      <div class="stat-label">累计 XP</div>
+      <div class="stat-value">${totalXP}<span class="stat-unit"> XP</span></div>
+    </div>
+  `;
+
+  // Streak badge
+  const badge = document.getElementById('streakBadge');
+  const streakNum = document.getElementById('streakNum');
+  streakNum.textContent = streak.current;
+  if (streak.todayDone || streak.current > 0) {
+    badge.classList.add('lit');
+  } else {
+    badge.classList.remove('lit');
+  }
+
+  // Goal
+  const pct = Math.min(100, Math.round((todayMin / data.dailyGoalMin) * 100));
+  const bar = document.getElementById('goalBar');
+  bar.style.width = pct + '%';
+  bar.className = 'goal-bar-inner' + (pct >= 100 ? ' done' : '');
+  document.getElementById('goalText').textContent = `${todayMin} / ${data.dailyGoalMin} 分钟`;
+  document.getElementById('goalDisplay').textContent = data.dailyGoalMin;
+}
+
+// ─── Sessions List ───────────────────────────────
+function renderSessions() {
+  const container = document.getElementById('sessionsList');
+  const recent = data.sessions.slice(0, 20);
+
+  if (recent.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">📝</div>
+        <p>还没有学习记录</p>
+        <p style="font-size:12px;margin-top:4px">点击上方按钮开始你的第一次学习吧</p>
+      </div>`;
+    return;
+  }
+
+  container.innerHTML = recent.map(s => `
+    <div class="session-item">
+      <div class="session-icon">${getTopicIcon(s.topic)}</div>
+      <div class="session-info">
+        <div class="session-topic ${!s.topic || s.topic === '自由学习' ? 'empty' : ''}">${s.topic || '自由学习'}</div>
+        <div class="session-meta">${formatDate(s.date)} · ${s.durationMin} 分钟</div>
+      </div>
+      <div class="session-xp">+${s.xp} XP</div>
+    </div>
+  `).join('');
+}
+
+function getTopicIcon(topic) {
+  if (!topic || topic === '自由学习') return '🤖';
+  if (/python/i.test(topic)) return '🐍';
+  if (/深度|神经网络|deep/i.test(topic)) return '🧠';
+  if (/nlp|自然语言|transformer|llm|大模型/i.test(topic)) return '💬';
+  if (/cv|视觉|图像/i.test(topic)) return '👁️';
+  if (/强化|rl|reinforcement/i.test(topic)) return '🎮';
+  if (/数学|线性|概率/i.test(topic)) return '📐';
+  if (/pytorch|tensorflow/i.test(topic)) return '🔥';
+  return '📚';
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  const now = new Date();
+  const diff = (now - d) / 86400000;
+  if (diff < 1) return '今天';
+  if (diff < 2) return '昨天';
+  return `${d.getMonth()+1}月${d.getDate()}日`;
+}
+
+// ─── Goal Adjustment ─────────────────────────────
+function adjustGoal(delta) {
+  data.dailyGoalMin = Math.max(5, Math.min(120, data.dailyGoalMin + delta));
+  saveData();
+  renderAll();
+}
+
+// ─── Celebration ─────────────────────────────────
+function showCelebration() {
+  const container = document.getElementById('confetti');
+  container.classList.remove('hidden');
+  const colors = ['#58CC02','#FFC800','#FF4B4B','#1CB0F6','#CE82FF','#FF9600'];
+
+  let html = '';
+  for (let i = 0; i < 60; i++) {
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const left = Math.random() * 100;
+    const delay = Math.random() * 0.8;
+    const size = 6 + Math.random() * 8;
+    html += `<div class="confetti-piece" style="
+      left:${left}%; width:${size}px; height:${size}px;
+      background:${color}; border-radius:${Math.random()>0.5 ? '50%' : '2px'};
+      animation-delay:${delay}s;
+    "></div>`;
+  }
+  container.innerHTML = html;
+
+  setTimeout(() => {
+    container.classList.add('hidden');
+  }, 2000);
+}
+
+// ─── Clear Data ──────────────────────────────────
+function clearAllData() {
+  if (confirm('确定要清除所有学习记录吗？此操作不可恢复。')) {
+    data = getDefaultData();
+    saveData();
+    renderAll();
+  }
+}
+
+// ─── Render All ──────────────────────────────────
+function renderAll() {
+  renderStats();
+  renderCalendar();
+  renderSessions();
+}
+
+// ─── Init ────────────────────────────────────────
+renderAll();
+</script>
+
+</body>
+</html>
